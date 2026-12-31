@@ -1,7 +1,9 @@
 // Datenbestand im Arbeitsspeicher. Jede Änderung geht sofort auch in die Datenbank.
 
 import * as db from './db.js';
-import { FREI_NAME, gleicherName, sauberName, tagVon, vorbelegung } from './logik.js';
+import {
+  dauerVon, dauerZwischen, FREI_NAME, gleicherName, mitUhr, sauberBeschreibung, sauberName, tagVon, vorbelegung,
+} from './logik.js';
 
 const STANDARD = { schrittweite: 2.5, letzterExport: null };
 
@@ -110,11 +112,13 @@ export function uebungenVonTag(tag) {
 
 /* ---------- Übungen ---------- */
 
-export function speichereUebung({ id = null, name, bild }) {
+/** Ohne "beschreibung" bleibt eine vorhandene stehen. */
+export function speichereUebung({ id = null, name, bild, beschreibung }) {
   const alt = id ? uebung(id) : null;
   const neu = {
     id: alt?.id ?? neueId(),
     name: sauberName(name),
+    beschreibung: sauberBeschreibung(beschreibung ?? alt?.beschreibung),
     bild,
     archiviert: alt?.archiviert ?? false,
     angelegtAm: alt?.angelegtAm ?? Date.now(),
@@ -158,7 +162,7 @@ export async function ladeBeispiele() {
     const gut = await schreibe(
       fehlend.map((name) => ({
         speicher: 'uebungen',
-        setze: { id: neueId(), name, bild: null, archiviert: false, angelegtAm: jetzt },
+        setze: { id: neueId(), name, beschreibung: '', bild: null, archiviert: false, angelegtAm: jetzt },
       })),
     );
     if (!gut) return null;
@@ -244,7 +248,9 @@ export function loescheSatz(satz) {
 
 /** Nicht abgehakte Zeilen verfallen, die übrigen werden je Übung neu nummeriert. */
 export function beendeTraining(tag) {
-  const ops = [{ speicher: 'trainingstage', setze: { ...tag, ende: Date.now() } }];
+  const ende = Date.now();
+  const dauer = mitUhr(tag) ? dauerZwischen(tag.beginn, ende) : null;
+  const ops = [{ speicher: 'trainingstage', setze: { ...tag, ende, dauer } }];
   const nummer = new Map();
   for (const s of saetzeVon(tag.id)) {
     if (!s.erledigt) {
@@ -258,7 +264,15 @@ export function beendeTraining(tag) {
   return schreibe(ops);
 }
 
-export const aendereDatum = (tag, datum) => schreibe([{ speicher: 'trainingstage', setze: { ...tag, datum } }]);
+/** Hält die Dauer dabei fest: Bei Einträgen aus 1.0.0 wird sie sonst aus dem Datum abgeleitet. */
+export function aendereDatum(tag, datum) {
+  const aktuell = trainingstag(tag.id);
+  return schreibe([{ speicher: 'trainingstage', setze: { ...aktuell, datum, dauer: dauerVon(aktuell) } }]);
+}
+
+/** Dauer in Sekunden oder null. */
+export const aendereDauer = (tag, dauer) =>
+  schreibe([{ speicher: 'trainingstage', setze: { ...trainingstag(tag.id), dauer } }]);
 
 export function loescheTag(tag) {
   return schreibe([

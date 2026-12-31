@@ -1,6 +1,6 @@
 // Hält die App-Dateien für den Betrieb ohne Netz vor.
 // Bei JEDER Änderung an der App die Version erhöhen, sonst bleibt auf dem Gerät der alte Stand.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 const PRAEFIX = 'trainingslog-';
 const VORRAT = PRAEFIX + VERSION;

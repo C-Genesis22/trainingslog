@@ -2,8 +2,8 @@
 
 import * as sp from './speicher.js';
 import {
-  formatDifferenz, formatSatz, isoWoche, istTag, rueckblick, tagLang, tagPlus, tagVon,
-  verlauf, wochenIndex, wochenSpanne, wochenStart,
+  dauerVon, formatDauer, formatDifferenz, formatSatz, isoWoche, istTag, leseMinuten, MAX_MINUTEN,
+  rueckblick, tagLang, tagPlus, tagVon, verlauf, wochenIndex, wochenSpanne, wochenStart,
 } from './logik.js';
 import { satzKopf, satzZeile } from './satzzeile.js';
 import { frage, h, knopf, leer, melde, nav, symbol, symbolKnopf } from './ui.js';
@@ -125,9 +125,11 @@ function tageAnsicht() {
     h('h2', { class: 'abschnitt' }, `KW ${isoWoche(montag).woche} · ${wochenSpanne(montag)}`),
     h('ul', { class: 'liste' }, tage.map((t) => {
       const n = anzahl.get(t.id) ?? 0;
+      const dauer = dauerVon(t);
+      const zusatz = t.ende === null ? ' · läuft' : dauer === null ? '' : ` · ${formatDauer(dauer)}`;
       return h('li', {}, h('a', { class: 'zeile', href: t.ende === null ? '#/training' : `#/tag/${t.id}` },
         h('span', { class: 'name' }, `${tagLang(t.datum)} · ${t.planName}`,
-          h('small', {}, `${n === 1 ? '1 Satz' : `${n} Sätze`}${t.ende === null ? ' · läuft' : ''}`)),
+          h('small', {}, `${n === 1 ? '1 Satz' : `${n} Sätze`}${zusatz}`)),
         symbol('rechts')));
     }))));
 }
@@ -149,6 +151,23 @@ export function ansichtTag(id) {
     },
   });
 
+  const minutenText = () => {
+    const sekunden = dauerVon(sp.trainingstag(id));
+    return sekunden === null ? '' : String(Math.round(sekunden / 60));
+  };
+  // Ohne Neuzeichnen: Sonst ginge der Tipp verloren, mit dem das Feld verlassen wird.
+  const dauer = h('input', {
+    type: 'text', inputmode: 'numeric', autocomplete: 'off', value: minutenText(),
+    onchange: () => {
+      const text = dauer.value.trim();
+      const minuten = leseMinuten(text);
+      const gueltig = text === '' || minuten !== null;
+      if (gueltig) sp.aendereDauer(tag, minuten === null ? null : minuten * 60);
+      else melde(`Bitte die Dauer in ganzen Minuten von 0 bis ${MAX_MINUTEN} eintragen oder das Feld leeren.`, true);
+      dauer.value = minutenText();
+    },
+  });
+
   const loescheSatz = async (satz) => {
     const ja = await frage('Satz löschen?', `Satz ${satz.nr} (${formatSatz(satz)}) wird gelöscht.`, 'Löschen', { gefahr: true });
     if (!ja) return;
@@ -162,6 +181,7 @@ export function ansichtTag(id) {
     zurueck: '#/rueckblick',
     inhalt: [
       h('label', { class: 'feld' }, 'Datum', datum),
+      h('label', { class: 'feld' }, 'Dauer (Min.)', dauer),
       ...gruppen.map(({ uebung, saetze }) => h('section', { class: 'karte' },
         h('header', { class: 'kartenkopf' }, h('h2', {}, uebung.name)),
         h('div', { class: 'saetze' }, satzKopf(), saetze.map((s) => satzZeile(s, { loesche: loescheSatz }))),

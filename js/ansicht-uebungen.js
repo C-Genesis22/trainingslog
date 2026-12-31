@@ -1,7 +1,7 @@
 // Übungen: Liste, Formular mit Bild, Auswahlblatt für Pläne und Training.
 
 import * as sp from './speicher.js';
-import { sauberName } from './logik.js';
+import { MAX_BESCHREIBUNG, sauberName } from './logik.js';
 import { blatt, frage, h, knopf, leer, melde, nav, symbol } from './ui.js';
 
 const MAX_KANTE = 720;
@@ -50,6 +50,7 @@ export function uebungsFormular(u = null, startName = '') {
       },
     });
     const hinweis = h('div', { class: 'hinweis', role: 'alert' });
+    const beschreibung = h('textarea', { rows: 4, maxlength: MAX_BESCHREIBUNG, value: u?.beschreibung ?? '' });
     const bildflaeche = h('div', { class: 'bildflaeche' });
     const wahl = h('input', {
       type: 'file', accept: 'image/*', class: 'unsichtbar',
@@ -98,7 +99,7 @@ export function uebungsFormular(u = null, startName = '') {
         }
         return;
       }
-      schliesse(sp.speichereUebung({ id: u?.id, name: text, bild }));
+      schliesse(sp.speichereUebung({ id: u?.id, name: text, bild, beschreibung: beschreibung.value }));
     };
 
     const loeschen = async () => {
@@ -113,7 +114,8 @@ export function uebungsFormular(u = null, startName = '') {
     };
 
     return h('form', { class: 'stapel', onsubmit: speichern },
-      h('label', { class: 'feld' }, 'Name', name), hinweis, bildflaeche, sichern,
+      h('label', { class: 'feld' }, 'Name', name), hinweis,
+      h('label', { class: 'feld' }, 'Beschreibung (freiwillig)', beschreibung), bildflaeche, sichern,
       u && knopf('Übung löschen', loeschen, 'gefahr-text voll'));
   }, { hoch: true });
 }

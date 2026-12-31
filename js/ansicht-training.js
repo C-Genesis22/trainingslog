@@ -1,10 +1,12 @@
 // Training: Start und laufendes Training.
 
 import * as sp from './speicher.js';
-import { formatSatz, istTag, letztesMal, sicherungFaellig, tagKurz, tagLang, tagVon } from './logik.js';
+import {
+  formatLaufzeit, formatSatz, istTag, letztesMal, mitUhr, sicherungFaellig, tagKurz, tagLang, tagVon,
+} from './logik.js';
 import { waehleUebung } from './ansicht-uebungen.js';
 import { satzKopf, satzZeile } from './satzzeile.js';
-import { frage, h, knopf, leer, melde, nav } from './ui.js';
+import { frage, h, knopf, leer, melde, nav, symbol } from './ui.js';
 
 export function ansichtTraining() {
   const lauf = sp.laufendesTraining();
@@ -58,6 +60,39 @@ function start() {
 
 /* ---------- Laufendes Training ---------- */
 
+/** Laufende Zeit seit "beginn". Hört von selbst auf, sobald das Element nicht mehr in der Seite hängt. */
+function uhr(beginn) {
+  const el = h('span', { class: 'uhr', role: 'timer' });
+  let wecker = 0;
+  const zeige = () => {
+    const ms = Date.now() - beginn;
+    el.textContent = formatLaufzeit(ms / 1000);
+    wecker = setTimeout(weiter, 1000 - (ms % 1000)); // zum nächsten Sekundenwechsel
+  };
+  const weiter = () => {
+    clearTimeout(wecker);
+    if (el.isConnected) zeige();
+    else document.removeEventListener('visibilitychange', weiter);
+  };
+  document.addEventListener('visibilitychange', weiter);
+  zeige();
+  return el;
+}
+
+/** Knopf und eingeklappter Text zur Beschreibung; ohne Beschreibung nichts. */
+function beschreibungsTeile(text) {
+  if (!text) return [];
+  const absatz = h('p', { class: 'beschreibung', hidden: true }, text);
+  const klapper = h('button', {
+    type: 'button', class: 'klapper', 'aria-expanded': 'false',
+    onclick: () => {
+      absatz.hidden = !absatz.hidden;
+      klapper.setAttribute('aria-expanded', String(!absatz.hidden));
+    },
+  }, 'Beschreibung', symbol('runter'));
+  return [klapper, absatz];
+}
+
 function karte(tag, uebungId) {
   const uebung = sp.uebung(uebungId);
   const letztes = letztesMal(sp.daten(), { planId: tag.planId, uebungId, bisDatum: tag.datum });
@@ -66,6 +101,7 @@ function karte(tag, uebungId) {
   const saetze = () => sp.saetzeVon(tag.id).filter((s) => s.uebungId === uebungId);
   const zeichneZeilen = () => zeilen.replaceChildren(satzKopf(), ...saetze().map((s) => satzZeile(s)));
   zeichneZeilen();
+  const [klapper, beschreibung] = beschreibungsTeile(uebung.beschreibung);
 
   const entferne = async () => {
     const alle = saetze();
@@ -88,7 +124,9 @@ function karte(tag, uebungId) {
       h('h2', {}, uebung.name),
       h('p', {}, letztes
         ? `Letztes Mal (${tagKurz(letztes.tag.datum)}${herkunft}): ${letztes.saetze.map(formatSatz).join(' · ')}`
-        : 'Zum ersten Mal')),
+        : 'Zum ersten Mal'),
+      klapper),
+    beschreibung,
     zeilen,
     h('div', { class: 'reihe' },
       knopf('+ Satz', () => { sp.neuerSatz(tag.id, uebungId); zeichneZeilen(); }),
@@ -126,7 +164,7 @@ function laufend(tag) {
 
   return {
     titel: tag.planName,
-    unterzeile: tagLang(tag.datum),
+    unterzeile: mitUhr(tag) ? [`${tagLang(tag.datum)} · `, uhr(tag.beginn)] : tagLang(tag.datum),
     inhalt: [
       sicherungsBand(),
       ...(gruppen.length

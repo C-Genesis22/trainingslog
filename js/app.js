@@ -14,6 +14,7 @@ const REITER = [
 ];
 
 // Eine Ansicht liefert { titel, unterzeile?, zurueck?, aktion?, inhalt } oder null, wenn es den Eintrag nicht gibt.
+// "unterzeile" ist ein Text, ein Element oder eine Liste aus beidem.
 const ROUTEN = {
   training: { reiter: 'training', baue: ansichtTraining },
   plaene: { reiter: 'plaene', baue: (id) => (id ? ansichtPlan(id) : ansichtPlaene()) },

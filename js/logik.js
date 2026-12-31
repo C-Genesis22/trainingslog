@@ -9,6 +9,9 @@ export const FORMAT_VERSION = 1;
 export const SCHRITTWEITEN = [0.5, 1, 2.5, 5];
 export const MAX_GEWICHT = 1000;
 export const MAX_WDH = 999;
+export const MAX_BESCHREIBUNG = 2000; // Zeichen
+export const MAX_DAUER = 30 * 86400; // Sekunden; ein vergessenes Training läuft nicht endlos
+export const MAX_MINUTEN = 1440; // größte Dauer, die sich von Hand eintragen lässt
 export const FREI = 'frei';
 export const FREI_NAME = 'Freies Training';
 
@@ -129,6 +132,53 @@ export function sauberName(text) {
 
 export function gleicherName(a, b) {
   return sauberName(a).toLocaleLowerCase('de') === sauberName(b).toLocaleLowerCase('de');
+}
+
+/** Beschreibung einer Übung: Zeilenumbrüche bleiben, Ränder und Überlänge fallen weg. */
+export function sauberBeschreibung(text) {
+  return String(text ?? '').replace(/\r\n?/g, '\n').trim().slice(0, MAX_BESCHREIBUNG).trimEnd();
+}
+
+/* ---------- Dauer ---------- */
+
+/** Nur ein Training, das an seinem eigenen Kalendertag begann, hat eine Uhr; ein nachgetragenes nicht. */
+export function mitUhr(tag) {
+  return tag.datum === tagVon(new Date(tag.beginn));
+}
+
+/** Ganze Sekunden zwischen zwei Zeitstempeln, in den erlaubten Grenzen. */
+export function dauerZwischen(beginn, ende) {
+  return Math.min(MAX_DAUER, Math.max(0, Math.round((ende - beginn) / 1000)));
+}
+
+/** Dauer in Sekunden oder null. Einträge aus Version 1.0.0 haben das Feld noch nicht. */
+export function dauerVon(tag) {
+  if (tag.dauer !== undefined) return tag.dauer;
+  return tag.ende !== null && mitUhr(tag) ? dauerZwischen(tag.beginn, tag.ende) : null;
+}
+
+export function formatDauer(sekunden) {
+  if (sekunden < 60) return 'unter 1 Min.';
+  const minuten = Math.round(sekunden / 60);
+  const std = Math.floor(minuten / 60);
+  const min = minuten % 60;
+  return [std && `${std} Std.`, min && `${min} Min.`].filter(Boolean).join(' ');
+}
+
+/** Laufende Uhr: M:SS, ab einer Stunde H:MM:SS. */
+export function formatLaufzeit(sekunden) {
+  const s = Math.max(0, Math.floor(sekunden));
+  const std = Math.floor(s / 3600);
+  const min = Math.floor(s / 60) % 60;
+  return std ? `${std}:${zwei(min)}:${zwei(s % 60)}` : `${min}:${zwei(s % 60)}`;
+}
+
+/** Text zu ganzen Minuten; null = leer oder ungültig. */
+export function leseMinuten(text) {
+  const t = String(text).trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return n <= MAX_MINUTEN ? n : null;
 }
 
 /* ---------- Training ---------- */
@@ -335,7 +385,15 @@ function pruefe(text) {
     verlange(u.bild === null || (typeof u.bild === 'string' && BILD_MUSTER.test(u.bild)), `${wo}: Das Bild ist ungültig.`);
     verlange(typeof u.archiviert === 'boolean', `${wo}: Die Angabe „archiviert“ fehlt.`);
     verlange(istZeit(u.angelegtAm), `${wo}: Das Anlagedatum ist ungültig.`);
-    return { id: u.id, name: u.name, bild: u.bild, archiviert: u.archiviert, angelegtAm: u.angelegtAm };
+    // Seit 1.1.0; in älteren Sicherungen fehlt das Feld.
+    verlange(
+      u.beschreibung === undefined || (typeof u.beschreibung === 'string' && u.beschreibung.length <= MAX_BESCHREIBUNG),
+      `${wo}: Die Beschreibung ist ungültig oder länger als ${MAX_BESCHREIBUNG} Zeichen.`,
+    );
+    return {
+      id: u.id, name: u.name, beschreibung: sauberBeschreibung(u.beschreibung),
+      bild: u.bild, archiviert: u.archiviert, angelegtAm: u.angelegtAm,
+    };
   });
   const uebungIds = new Set(uebungen.map((u) => u.id));
 
@@ -358,8 +416,15 @@ function pruefe(text) {
     verlange(istText(t.planName), `${wo}: Der Planname fehlt.`);
     verlange(istZeit(t.beginn), `${wo}: Der Beginn ist ungültig.`);
     verlange(t.ende === null || istZeit(t.ende), `${wo}: Das Ende ist ungültig.`);
+    verlange(
+      t.dauer === undefined || t.dauer === null || (Number.isInteger(t.dauer) && t.dauer >= 0 && t.dauer <= MAX_DAUER),
+      `${wo}: Die Dauer ist ungültig.`,
+    );
     const folge = t.uebungIds === undefined ? [] : verweise(t.uebungIds, wo);
-    return { id: t.id, datum: t.datum, planId: t.planId, planName: t.planName, beginn: t.beginn, ende: t.ende, uebungIds: folge };
+    return {
+      id: t.id, datum: t.datum, planId: t.planId, planName: t.planName, beginn: t.beginn, ende: t.ende, uebungIds: folge,
+      ...(t.dauer === undefined ? {} : { dauer: t.dauer }), // fehlend bleibt fehlend, siehe dauerVon
+    };
   });
   const tagIds = new Set(trainingstage.map((t) => t.id));
   verlange(trainingstage.filter((t) => t.ende === null).length <= 1, 'Die Sicherung enthält mehr als ein laufendes Training.');
